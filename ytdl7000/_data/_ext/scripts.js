@@ -3,7 +3,7 @@ import * as translations from "./translations.js";
 
 let _CONFIG = {
     lang: null,
-    version: 7,
+    version: 9,
     checkBoxes: {
         chooseSavedir: false,
         loadFullPlaylist: false,
@@ -13,7 +13,8 @@ let _CONFIG = {
         skipErrors: false,
         audioOnly: false,
         useSponsorBlock: true,
-        passCookies: false
+        passCookies: false,
+        splitByChapters: false
     },
     fields: {
         maxQuality: "1080",
@@ -107,6 +108,11 @@ async function startDownload() {
     element = document.getElementById("useSponsorBlock");
     if (element.checked) {
         requestData["use-sponsorblock"] = true;
+    };
+
+    element = document.getElementById("splitByChapters");
+    if (element.checked) {
+        requestData["split-to-chapters"] = true;
     };
 
     element = document.getElementById("restartAttempts");

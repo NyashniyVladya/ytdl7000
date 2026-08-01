@@ -1,15 +1,23 @@
 
 [build-system]
 # Minimum requirements for the build system to execute.
-requires = ["setuptools", "yt_dlp"]
+requires = [
+    "setuptools",
+    "yt_dlp[default]",
+    "audiobook-split-ffmpeg @ https://github.com/NyashniyVladya/audiobook-split-ffmpeg/archive/refs/heads/main.zip"
+]
 
 [project]
 name = "ytdl7000"
-version = "1.19.2"
+version = "1.20.0"
 description = "Download video from video hostings based on `yt-dlp`"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["yt_dlp", "yt-dlp-ejs"]
+dependencies = [
+    "yt_dlp[default]",
+    "yt-dlp-ejs",
+    "audiobook-split-ffmpeg @ https://github.com/NyashniyVladya/audiobook-split-ffmpeg/archive/refs/heads/main.zip"
+]
 authors = [{name = "Vladya"}]
 
 [project.scripts]

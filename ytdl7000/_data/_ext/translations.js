@@ -14,6 +14,7 @@ export const ru = {
     audioOnlyLabel: "Загружать только аудио",
     useSponsorBlockLabel: "Удалить рекламу через SponsorBlock",
     passCookiesLabel: "Передать куки загрузчику",
+    splitByChaptersLabel: "Разделить на фрагменты",
     proxyParamLabel: "Использовать прокси:",
     restartAttemptsLabel: "Повторных попыток при неудаче:",
     startDownload: "Начать загрузку"
@@ -32,6 +33,7 @@ export const en = {
     audioOnlyLabel: "Audio only",
     useSponsorBlockLabel: "Remove garbage by SponsorBlock",
     passCookiesLabel: "Pass cookies to downloader",
+    splitByChaptersLabel: "Split by chapters",
     proxyParamLabel: "Specify proxy:",
     restartAttemptsLabel: "Restart attempts:",
     startDownload: "Start download"

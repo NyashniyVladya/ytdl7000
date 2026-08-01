@@ -16,12 +16,13 @@ import pathlib
 import threading
 import shutil
 import yt_dlp
+import audiobook_split_ffmpeg
 import http.server
 import urllib.parse
 from . import utils
 
 __author__ = "Vladya"
-__version__ = "1.19.2"
+__version__ = "1.20.0"
 
 
 def _get_logger():
@@ -156,41 +157,54 @@ def download(
             "b*"
         ).strip().format(best_height)
 
+    dest_filenames = set()
+
     info = None
     _pattern = re.compile("^(?P<num>\\d+)(?=\\.\\s)")
 
-    def _f(fn):
+    def _f(_fn):
 
-        if not load_full_playlist:
-            return
+        _fn = pathlib.Path(_fn).resolve()
 
-        if not use_playlist_numeration:
-            return
+        def _sub_f(fn):
 
-        if not invert_playlist_numeration:
-            return
+            if not load_full_playlist:
+                return
 
-        assert info
-        if "playlist_count" not in info:
-            return
+            if not use_playlist_numeration:
+                return
 
-        _playlist_count = info["playlist_count"]
-        size = str(len(str(_playlist_count)))
+            if not invert_playlist_numeration:
+                return
 
-        fn = pathlib.Path(fn).resolve()
+            assert info
+            if "playlist_count" not in info:
+                return
 
-        _mtch = _pattern.search(fn.name)
-        if not _mtch:
-            return
+            _playlist_count = info["playlist_count"]
+            size = str(len(str(_playlist_count)))
 
-        current_id = int(_mtch.group("num")) - 1
-        new_id = (_playlist_count - current_id)
-        new_id = "{0:>0{1}}".format(new_id, size)
+            _mtch = _pattern.search(fn.name)
+            if not _mtch:
+                return
 
-        new_fn = fn.parent.joinpath(
-            _pattern.sub(new_id, fn.name)
-        )
-        os.rename(fn, new_fn)
+            current_id = int(_mtch.group("num")) - 1
+            new_id = (_playlist_count - current_id)
+            new_id = "{0:>0{1}}".format(new_id, size)
+
+            new_fn = fn.parent.joinpath(
+                _pattern.sub(new_id, fn.name)
+            )
+            new_fn.parent.mkdir(parents=True, exist_ok=True)
+            fn.replace(new_fn)
+
+            return new_fn
+
+        _new_fn = _sub_f(_fn)
+        if _new_fn:
+            dest_filenames.add(_new_fn)
+        else:
+            dest_filenames.add(_fn)
 
     params = {
         "min_views": None,
@@ -260,6 +274,8 @@ def download(
                 )
                 _downloader.download((url, ))
 
+        return frozenset(dest_filenames)
+
     finally:
         shutil.rmtree(tempdir, ignore_errors=True)
 
@@ -284,6 +300,7 @@ def main():
         parser.add_argument("--no-sponsorblock", action="store_true")
         parser.add_argument("--cookies-txt", default=None)
         parser.add_argument("--proxy", default=None)
+        parser.add_argument("--split-to-chapters", action="store_true")
 
         parser.add_argument("--data-port", default=None)
 
@@ -314,7 +331,8 @@ def main():
             use_sponsorblock=(not namespace.no_sponsorblock),
             restart_attempts=namespace.restart_attempts,
             cookies_txt=namespace.cookies_txt,
-            proxy=namespace.proxy
+            proxy=namespace.proxy,
+            split_to_chapters=namespace.split_to_chapters
         )
 
         data_port = namespace.data_port
@@ -329,6 +347,7 @@ def main():
             _Handler.LAST_VALUE = None
 
         restart_attempts = params.pop("restart_attempts")
+        split_to_chapters = params.pop("split_to_chapters")
 
         if params["savedir"] == ":autoChoice:":
             params["savedir"] = utils.ask_directory()
@@ -342,13 +361,59 @@ def main():
             LOGGER.info("Attempt %d", (_counter + 1))
 
             try:
-                download(*namespace.urls, **params)
+                filenames = download(*namespace.urls, **params)
             except Exception as ex:
                 if _counter >= restart_attempts:
                     raise
                 LOGGER.exception(ex)
             else:
+
                 LOGGER.info("Success")
+
+                if split_to_chapters:
+
+                    LOGGER.info("Start splitting")
+
+                    for fn in filenames:
+
+                        LOGGER.info("Split %s", fn)
+                        outdir = fn.with_suffix("")
+
+                        try:
+                            chapters = tuple(
+                                audiobook_split_ffmpeg.compute_workitems(
+                                    fn,
+                                    outdir=outdir
+                                )
+                            )
+                        except Exception:
+                            LOGGER.info("No chapters was found. Skip this")
+                            continue
+
+                        try:
+
+                            LOGGER.info("Found %d chapters", len(chapters))
+                            for i, chapt in enumerate(chapters, 1):
+                                LOGGER.info(
+                                    "Extract %d chapter: %s",
+                                    i,
+                                    pathlib.Path(chapt.outfile).name
+                                )
+
+                                audiobook_split_ffmpeg.ffmpeg_split_chapter(chapt)
+
+                        except Exception as ex:
+                            LOGGER.exception(ex)
+                            LOGGER.info("Error. Skip this")
+                            if outdir.is_dir():
+                                shutil.rmtree(outdir, ignore_errors=True)
+                            continue
+
+                        else:
+                            LOGGER.info("Success. Delete original")
+                            fn.unlink(missing_ok=True)
+                            LOGGER.info("Successfully splitted")
+
                 break
 
             LOGGER.info("Wait for the next attempt")
