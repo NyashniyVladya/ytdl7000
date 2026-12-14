@@ -3,18 +3,20 @@
 # Minimum requirements for the build system to execute.
 requires = [
     "setuptools",
-    "yt_dlp[default]",
+    "yt-dlp[default,curl-cffi]",
     "audiobook-split-ffmpeg @ https://github.com/NyashniyVladya/audiobook-split-ffmpeg/archive/refs/heads/main.zip"
 ]
 
 [project]
 name = "ytdl7000"
-version = "1.20.0"
+version = "1.22.0"
 description = "Download video from video hostings based on `yt-dlp`"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "yt_dlp[default]",
+    "yt-dlp[default,curl-cffi]",
+    "ffmpeg",
+    "ffprobe",
     "yt-dlp-ejs",
     "audiobook-split-ffmpeg @ https://github.com/NyashniyVladya/audiobook-split-ffmpeg/archive/refs/heads/main.zip"
 ]
@@ -22,7 +24,8 @@ authors = [{name = "Vladya"}]
 
 [project.scripts]
 ytdl7000 = "ytdl7000:main"
-create_ytdl7000_ext = "ytdl7000.chromium_ext_creator:main"
+ytdl7000_native_host = "ytdl7000:main_native_host"
+ytdl7000_install_ext = "ytdl7000.chromium_ext_creator:main"
 
 [tool.setuptools]
 packages = ["ytdl7000"]

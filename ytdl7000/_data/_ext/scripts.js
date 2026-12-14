@@ -56,9 +56,13 @@ function setLang() {
 
 async function startDownload() {
 
-    const [tab] = await chrome.tabs.query({active: true});
+    const [tab] = await chrome.tabs.query(
+        {active: true, lastFocusedWindow: true}
+    );
 
     let requestData = {};
+
+    requestData["url"] = tab.url;
 
     let element = document.getElementById("maxQuality");
     if (element.value) {
@@ -164,11 +168,16 @@ async function startDownload() {
         requestData["proxy"] = element.value;
     };
 
-    await chrome.runtime.sendMessage({
-        command: "startDownload",
-        url: tab.url,
-        requestData: requestData
-    });
+    try {
+        const response = await chrome.runtime.sendNativeMessage(
+            "vladya.ytdl7000.main",
+            requestData
+        );
+        console.log(response);
+    } catch (error) {
+        console.error(error.message);
+    };
+
 };
 
 function init() {

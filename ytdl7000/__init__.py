@@ -9,20 +9,19 @@ import time
 import logging
 import os
 import io
+import platform
+import subprocess
 import json
-import shlex
 import argparse
+import struct
 import pathlib
-import threading
 import shutil
 import yt_dlp
 import audiobook_split_ffmpeg
-import http.server
-import urllib.parse
 from . import utils
 
 __author__ = "Vladya"
-__version__ = "1.20.0"
+__version__ = "1.22.0"
 
 
 def _get_logger():
@@ -40,48 +39,49 @@ LOGGER = _get_logger()
 del _get_logger
 
 
-class _Handler(http.server.BaseHTTPRequestHandler):
-
-    LAST_VALUE = None
-
-    def _send_answer(self, status_code, message):
-
-        if 400 <= status_code < 600:
-            answer = {"error": message}
-        else:
-            answer = {"message": message}
-
-        self.send_response(status_code)
-        self.send_header("Access-Control-Allow-Origin", '*')
-        self.send_header("Content-type", "application/json")
-        self.end_headers()
-        self.wfile.write(json.dumps(answer).encode("utf_8"))
-
-    def do_OPTIONS(self):
-        self.send_response(200)
-        self.send_header("Access-Control-Allow-Origin", '*')
-        self.send_header("Access-Control-Allow-Methods", 'POST')
-        self.send_header("Access-Control-Allow-Headers", '*')
-        self.end_headers()
-
-    def do_POST(self):
-
-        if "application/json" not in self.headers["Content-Type"].lower():
-            self._send_answer(415, "Incorrect content-type")
-            return
-
-        try:
-            data = self.rfile.read(int(self.headers["Content-Length"]))
-            data = json.loads(data)
-        except Exception:
-            self._send_answer(400, "Error while decoding JSON")
-        else:
-            if isinstance(data, dict):
-                self._send_answer(200, "Success")
-                _Handler.LAST_VALUE = data
-                threading.Thread(target=self.server.shutdown).start()
-            else:
-                self._send_answer(400, "Incorrect JSON format")
+TERMINALS = {
+    "Linux": {
+        "gnome-terminal": ("--", ),
+        "kgx": ("-e", ),
+        "ptyxis": ("--", ),
+        "konsole": ("-e", ),
+        "xfce4-terminal": ("-x", ),
+        "qterminal": ("-e", ),
+        "mate-terminal": ("-x", ),
+        "lxterminal": ("-e", ),
+        "deepin-terminal": ("-e", ),
+        "cosmic-term": (),
+        "tilix": ("-e", ),
+        "terminator": ("-x", ),
+        "alacritty": ("-e", ),
+        "kitty": (),
+        "wezterm": ("start", "--", ),
+        "foot": (),
+        "xterm": ("-e", ),
+        "urxvt": ("-e", ),
+        "st": ("-e", ),
+        "rxvt": ("-e", ),
+        "Eterm": ("-e", ),
+        "terminology": ("-e", ),
+        "sakura": ("-x", ),
+        "guake": ("-e", ),
+        "tilda": ("-c", )
+    },
+    "Windows": {
+        "cmd.exe": ("/k", ),
+        "powershell.exe": ("-NoExit", "-Command", ),
+        "pwsh.exe": ("-NoExit", "-Command", ),
+        "wt.exe": (),
+        "conhost.exe": ()
+    },
+    "Darwin": {
+        "Terminal": (),
+        "iTerm": (),
+        "Alacritty": ("-e", ),
+        "kitty": (),
+        "wezterm": ("start", "--", )
+    }
+}
 
 
 def _get_pp_options(use_sponsorblock, audio_only=False):
@@ -280,9 +280,110 @@ def download(
         shutil.rmtree(tempdir, ignore_errors=True)
 
 
+def main_native_host():
+
+    raw_len = sys.stdin.buffer.read(4)
+    if not raw_len:
+        return
+
+
+    def send_answer(data):
+        answer_raw = json.dumps(data).encode("utf_8")
+        sys.stdout.buffer.write(struct.pack("<I", len(answer_raw)))
+        sys.stdout.buffer.write(answer_raw)
+        sys.stdout.buffer.flush()
+
+
+    message_len, *_ = struct.unpack("<I", raw_len)
+    message_raw = sys.stdin.buffer.read(message_len)
+    message = json.loads(message_raw)
+
+    try:
+
+        _platform = platform.system()
+        terminals = TERMINALS.get(_platform, None)
+        if not terminals:
+            answer = {
+                "status": "error",
+                "msg": "Undefined OS"
+            }
+            send_answer(answer)
+            return
+
+        command = []
+        for terminal, terminal_args in terminals.items():
+            terminal = shutil.which(terminal)
+            if not terminal:
+                continue
+            command.append(terminal)
+            command.extend(terminal_args)
+            break
+        else:
+            answer = {
+                "status": "error",
+                "msg": "No terminal was found"
+            }
+            send_answer(answer)
+            return
+
+        command.append("ytdl7000")
+        command.append(message.pop("url"))
+        for k, v in message.items():
+            command.append("--{0}".format(k))
+            if v is True:
+                continue
+            command.append(str(v))
+
+        kw = {}
+
+        env = os.environ.copy()
+        _path = env["PATH"].split(os.pathsep)
+
+        if _platform == "Windows":
+            kw["creationflags"] = subprocess.DETACHED_PROCESS
+        else:
+            kw["start_new_session"] = True
+            with subprocess.Popen(
+                ("bash", "-ilc", "printf \"%s\\n\" \"$PATH\""),
+                stderr=subprocess.PIPE,
+                stdout=subprocess.PIPE
+            ) as pr:
+                retcode = pr.wait()
+                if retcode == 0:
+                    sout, _ = pr.communicate()
+                    sout = sout.decode("utf_8").strip()
+                    _path.extend(sout.split(os.pathsep))
+
+        env["PATH"] = os.pathsep.join(frozenset(_path))
+        kw["env"] = env
+
+        subprocess.Popen(command, **kw)
+
+        answer = {
+            "status": "ok",
+            "msg": "Task was started",
+            "command": command,
+            "path": env["PATH"]
+        }
+        send_answer(answer)
+        return
+
+    except Exception as ex:
+        answer = {
+            "status": "exception",
+            "type": str(type(ex)),
+            "exc": str(ex),
+            "args": list(map(str, ex.args))
+        }
+        send_answer(answer)
+        return
+
+
 def main():
 
     try:
+
+        LOGGER.info("Start")
 
         parser = argparse.ArgumentParser("ytdl7000")
         parser.add_argument("urls", nargs='+')
@@ -297,26 +398,13 @@ def main():
         parser.add_argument("--playlist-items", default=None)
         parser.add_argument("--skip-errors", action="store_true")
         parser.add_argument("--audio-only", action="store_true")
-        parser.add_argument("--no-sponsorblock", action="store_true")
+        parser.add_argument("--use-sponsorblock", action="store_true")
         parser.add_argument("--cookies-txt", default=None)
         parser.add_argument("--proxy", default=None)
         parser.add_argument("--split-to-chapters", action="store_true")
 
-        parser.add_argument("--data-port", default=None)
-
-        parser.add_argument("--from-browser", action="store_true")
-
+        LOGGER.info("Parse args")
         namespace = parser.parse_args()
-        LOGGER.info("Starting")
-
-        _from_browser = namespace.from_browser
-        if _from_browser:
-            _protocol = "ytdl7000:"
-            single_arg = sys.argv[1]
-            if single_arg.startswith(_protocol):
-                single_arg = single_arg[len(_protocol):]
-            single_arg = urllib.parse.unquote(single_arg)
-            namespace = parser.parse_args(shlex.split(single_arg))
 
         params = dict(
             savedir=namespace.savedir,
@@ -328,32 +416,24 @@ def main():
             invert_playlist_numeration=namespace.invert_playlist_numeration,
             playlist_items=namespace.playlist_items,
             audio_only=namespace.audio_only,
-            use_sponsorblock=(not namespace.no_sponsorblock),
+            use_sponsorblock=namespace.use_sponsorblock,
             restart_attempts=namespace.restart_attempts,
             cookies_txt=namespace.cookies_txt,
             proxy=namespace.proxy,
             split_to_chapters=namespace.split_to_chapters
         )
 
-        data_port = namespace.data_port
-        if data_port:
-            LOGGER.info("Port was passed. Wait data request")
-            data_port = int(data_port)
-            with http.server.HTTPServer(("", data_port), _Handler) as _server:
-                _server.serve_forever()
-            for k, v in _Handler.LAST_VALUE.items():
-                params[k.replace('-', '_')] = v
-            LOGGER.info("Success")
-            _Handler.LAST_VALUE = None
-
         restart_attempts = params.pop("restart_attempts")
         split_to_chapters = params.pop("split_to_chapters")
 
+        LOGGER.info("Set directory")
         if params["savedir"] == ":autoChoice:":
             params["savedir"] = utils.ask_directory()
 
         if params["savedir"] is not None:
             params["savedir"] = pathlib.Path(params["savedir"]).resolve()
+
+        LOGGER.info("Start downloading")
 
         _counter = 0
         while True:

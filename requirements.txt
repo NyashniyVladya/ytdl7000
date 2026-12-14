@@ -1,3 +1,5 @@
-﻿
-yt-dlp[default]
+﻿yt-dlp[default,curl-cffi]
+ffmpeg
+ffprobe
 yt-dlp-ejs
+https://github.com/NyashniyVladya/audiobook-split-ffmpeg/archive/refs/heads/main.zip
