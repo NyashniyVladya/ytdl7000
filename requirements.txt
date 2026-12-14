@@ -1,4 +1,4 @@
-﻿yt-dlp[default,curl-cffi]
+yt-dlp[default,curl-cffi]
 ffmpeg
 ffprobe
 yt-dlp-ejs
