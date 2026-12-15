@@ -21,7 +21,7 @@ import audiobook_split_ffmpeg
 from . import utils
 
 __author__ = "Vladya"
-__version__ = "1.22.0"
+__version__ = "1.22.1"
 
 
 def _get_logger():

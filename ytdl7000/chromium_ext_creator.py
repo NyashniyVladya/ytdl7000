@@ -47,7 +47,7 @@ BROWSERS_PATHES = {
         "google-chrome": "google-chrome",
         "google-chrome-beta": "google-chrome-beta",
         "google-chrome-unstable": "google-chrome-unstable",
-        "brave": "~BraveSoftware/Brave-Browser",
+        "brave": "BraveSoftware/Brave-Browser",
         "brave-beta": "BraveSoftware/Brave-Browser-Beta",
         "brave-nightly": "BraveSoftware/Brave-Browser-Nightly",
         "microsoft-edge": "microsoft-edge",
